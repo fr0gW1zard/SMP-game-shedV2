@@ -1,0 +1,974 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8"/>
+<meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+<title>SMP Game Shed</title>
+<link href="https://fonts.googleapis.com/css2?family=Press+Start+2P&family=Rajdhani:wght@400;600;700&display=swap" rel="stylesheet"/>
+<style>
+  :root {
+    --bg: #0a0c10;
+    --panel: #111520;
+    --border: #1e2a3a;
+    --accent: #00ffe7;
+    --accent2: #ff4fd8;
+    --accent3: #ffe600;
+    --text: #c8d8e8;
+    --dim: #4a5a6a;
+    --glow: 0 0 12px #00ffe799, 0 0 30px #00ffe733;
+    --glow2: 0 0 12px #ff4fd899, 0 0 30px #ff4fd833;
+  }
+
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+
+  body {
+    background: var(--bg);
+    font-family: 'Rajdhani', sans-serif;
+    color: var(--text);
+    min-height: 100vh;
+    overflow-x: hidden;
+  }
+
+  /* Scanline overlay */
+  body::before {
+    content: '';
+    position: fixed; inset: 0;
+    background: repeating-linear-gradient(
+      0deg,
+      transparent,
+      transparent 2px,
+      rgba(0,0,0,0.08) 2px,
+      rgba(0,0,0,0.08) 4px
+    );
+    pointer-events: none;
+    z-index: 9999;
+  }
+
+  /* ── HEADER ── */
+  header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 18px 32px;
+    border-bottom: 2px solid var(--border);
+    background: linear-gradient(90deg, #0a0c10 60%, #0d1520 100%);
+    position: sticky; top: 0; z-index: 100;
+    gap: 16px;
+  }
+
+  .logo {
+    font-family: 'Press Start 2P', monospace;
+    font-size: clamp(10px, 2vw, 16px);
+    color: var(--accent);
+    text-shadow: var(--glow);
+    letter-spacing: 2px;
+    line-height: 1.5;
+  }
+  .logo span { color: var(--accent2); text-shadow: var(--glow2); }
+
+  nav { display: flex; gap: 8px; }
+  nav button {
+    background: transparent;
+    border: 1.5px solid var(--border);
+    color: var(--dim);
+    font-family: 'Press Start 2P', monospace;
+    font-size: 8px;
+    padding: 8px 14px;
+    cursor: pointer;
+    transition: all .2s;
+    letter-spacing: 1px;
+  }
+  nav button:hover, nav button.active {
+    border-color: var(--accent);
+    color: var(--accent);
+    box-shadow: var(--glow);
+  }
+  nav button.music-btn:hover, nav button.music-btn.active {
+    border-color: var(--accent2);
+    color: var(--accent2);
+    box-shadow: var(--glow2);
+  }
+
+  /* ── MAIN LAYOUT ── */
+  main { padding: 24px 32px; max-width: 1400px; margin: 0 auto; }
+
+  .section { display: none; }
+  .section.visible { display: block; }
+
+  h2 {
+    font-family: 'Press Start 2P', monospace;
+    font-size: clamp(10px, 1.5vw, 13px);
+    color: var(--accent);
+    text-shadow: var(--glow);
+    margin-bottom: 20px;
+    letter-spacing: 2px;
+  }
+  .section#music-section h2 { color: var(--accent2); text-shadow: var(--glow2); }
+
+  /* ── URL INPUT ROW ── */
+  .url-row {
+    display: flex;
+    gap: 10px;
+    margin-bottom: 24px;
+    flex-wrap: wrap;
+  }
+  .url-row input {
+    flex: 1;
+    min-width: 200px;
+    background: var(--panel);
+    border: 1.5px solid var(--border);
+    color: var(--text);
+    font-family: 'Rajdhani', sans-serif;
+    font-size: 16px;
+    font-weight: 600;
+    padding: 10px 16px;
+    outline: none;
+    transition: border-color .2s, box-shadow .2s;
+  }
+  .url-row input:focus { border-color: var(--accent); box-shadow: var(--glow); }
+  #music-section .url-row input:focus { border-color: var(--accent2); box-shadow: var(--glow2); }
+
+  .url-row button {
+    background: var(--accent);
+    border: none;
+    color: #000;
+    font-family: 'Press Start 2P', monospace;
+    font-size: 9px;
+    padding: 10px 18px;
+    cursor: pointer;
+    letter-spacing: 1px;
+    transition: box-shadow .2s, transform .1s;
+  }
+  .url-row button:hover { box-shadow: var(--glow); transform: translateY(-1px); }
+  #music-section .url-row button { background: var(--accent2); }
+  #music-section .url-row button:hover { box-shadow: var(--glow2); }
+
+  /* ── GAME IFRAME ── */
+  #game-frame-wrap {
+    width: 100%;
+    aspect-ratio: 16/9;
+    background: #000;
+    border: 2px solid var(--border);
+    position: relative;
+    overflow: hidden;
+  }
+  #game-frame-wrap iframe {
+    width: 100%; height: 100%;
+    border: none;
+    display: block;
+  }
+  .frame-placeholder {
+    position: absolute; inset: 0;
+    display: flex; flex-direction: column;
+    align-items: center; justify-content: center;
+    gap: 16px;
+    color: var(--dim);
+    font-family: 'Press Start 2P', monospace;
+    font-size: 10px;
+    text-align: center;
+    line-height: 1.8;
+  }
+  .pixel-icon { font-size: 48px; }
+
+  /* ── GAME LIST ── */
+  .game-list-title {
+    font-family: 'Press Start 2P', monospace;
+    font-size: 9px;
+    color: var(--dim);
+    letter-spacing: 2px;
+    margin: 28px 0 12px;
+  }
+  #game-list {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(200px, 1fr));
+    gap: 12px;
+  }
+  .game-card {
+    background: var(--panel);
+    border: 1.5px solid var(--border);
+    padding: 14px;
+    cursor: pointer;
+    transition: border-color .2s, box-shadow .2s;
+    position: relative;
+  }
+  .game-card:hover { border-color: var(--accent); box-shadow: var(--glow); }
+  .game-card .gc-title {
+    font-weight: 700;
+    font-size: 15px;
+    color: var(--text);
+    margin-bottom: 4px;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .game-card .gc-url {
+    font-size: 11px;
+    color: var(--dim);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .game-card .gc-del {
+    position: absolute; top: 8px; right: 10px;
+    background: none; border: none;
+    color: var(--dim); font-size: 14px;
+    cursor: pointer; transition: color .2s;
+  }
+  .game-card .gc-del:hover { color: #ff4444; }
+
+  /* ── MUSIC PLAYER ── */
+  .music-layout { display: flex; gap: 24px; flex-wrap: wrap; }
+
+  /* Now playing */
+  .now-playing {
+    flex: 1; min-width: 260px;
+    background: var(--panel);
+    border: 2px solid #1a1e2e;
+    padding: 24px;
+    display: flex;
+    flex-direction: column;
+    gap: 16px;
+  }
+  .np-label {
+    font-family: 'Press Start 2P', monospace;
+    font-size: 8px;
+    color: var(--accent2);
+    letter-spacing: 2px;
+  }
+  .np-title {
+    font-size: 20px;
+    font-weight: 700;
+    color: var(--text);
+    min-height: 28px;
+    word-break: break-all;
+  }
+
+  /* waveform visualizer bars */
+  .visualizer {
+    display: flex; align-items: flex-end;
+    gap: 3px; height: 40px;
+  }
+  .bar {
+    flex: 1; background: var(--accent2);
+    border-radius: 2px 2px 0 0;
+    animation: bounce 0.8s ease-in-out infinite alternate;
+    opacity: 0.4;
+    height: 4px;
+    transition: opacity .3s;
+  }
+  .playing .bar { opacity: 1; }
+  .bar:nth-child(2n)   { animation-delay: .1s; }
+  .bar:nth-child(3n)   { animation-delay: .2s; }
+  .bar:nth-child(4n)   { animation-delay: .35s; }
+  .bar:nth-child(5n)   { animation-delay: .05s; }
+  .bar:nth-child(6n)   { animation-delay: .15s; }
+  .bar:nth-child(7n)   { animation-delay: .45s; }
+  @keyframes bounce {
+    from { height: 4px; }
+    to   { height: 36px; }
+  }
+
+  /* Controls */
+  .controls {
+    display: flex; align-items: center; gap: 12px;
+  }
+  .ctrl-btn {
+    background: none;
+    border: 1.5px solid var(--border);
+    color: var(--text);
+    width: 40px; height: 40px;
+    font-size: 16px;
+    cursor: pointer;
+    transition: all .2s;
+    display: flex; align-items: center; justify-content: center;
+  }
+  .ctrl-btn:hover { border-color: var(--accent2); color: var(--accent2); box-shadow: var(--glow2); }
+  .ctrl-btn.play-pause {
+    width: 52px; height: 52px;
+    border: 2px solid var(--accent2);
+    color: var(--accent2);
+    font-size: 20px;
+  }
+
+  /* Progress */
+  .progress-row { display: flex; flex-direction: column; gap: 6px; }
+  .progress-bar-wrap {
+    height: 4px; background: var(--border); position: relative; cursor: pointer;
+  }
+  #progress-fill {
+    height: 100%; background: var(--accent2);
+    width: 0%; transition: width .2s linear;
+    box-shadow: var(--glow2);
+  }
+  .time-row { display: flex; justify-content: space-between; font-size: 13px; color: var(--dim); }
+
+  /* Volume */
+  .vol-row { display: flex; align-items: center; gap: 10px; font-size: 14px; color: var(--dim); }
+  input[type=range] {
+    -webkit-appearance: none;
+    width: 100%; height: 4px;
+    background: var(--border);
+    outline: none;
+    cursor: pointer;
+  }
+  input[type=range]::-webkit-slider-thumb {
+    -webkit-appearance: none;
+    width: 14px; height: 14px;
+    background: var(--accent2);
+    border-radius: 50%;
+    box-shadow: var(--glow2);
+  }
+
+  /* Playlist */
+  .playlist-panel {
+    flex: 1; min-width: 260px;
+    background: var(--panel);
+    border: 2px solid #1a1e2e;
+    display: flex; flex-direction: column;
+    max-height: 480px;
+  }
+  .playlist-header {
+    padding: 14px 18px;
+    border-bottom: 1.5px solid var(--border);
+    font-family: 'Press Start 2P', monospace;
+    font-size: 8px;
+    color: var(--dim);
+    letter-spacing: 2px;
+    display: flex; justify-content: space-between; align-items: center;
+  }
+  .playlist-header span { color: var(--accent2); }
+  #playlist {
+    overflow-y: auto;
+    flex: 1;
+  }
+  #playlist::-webkit-scrollbar { width: 4px; }
+  #playlist::-webkit-scrollbar-track { background: var(--bg); }
+  #playlist::-webkit-scrollbar-thumb { background: var(--border); }
+
+  .track-item {
+    display: flex; align-items: center;
+    padding: 12px 18px;
+    cursor: pointer;
+    border-bottom: 1px solid var(--border);
+    gap: 12px;
+    transition: background .15s;
+  }
+  .track-item:hover { background: #151c28; }
+  .track-item.active { background: #0d1520; }
+  .track-item.active .track-name { color: var(--accent2); }
+  .track-num {
+    font-family: 'Press Start 2P', monospace;
+    font-size: 7px;
+    color: var(--dim);
+    min-width: 20px;
+  }
+  .track-item.active .track-num { color: var(--accent2); }
+  .track-name {
+    flex: 1;
+    font-size: 14px;
+    font-weight: 600;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .track-del {
+    background: none; border: none;
+    color: var(--dim); font-size: 13px;
+    cursor: pointer;
+  }
+  .track-del:hover { color: #ff4444; }
+
+  /* empty states */
+  .empty-state {
+    padding: 40px 20px;
+    text-align: center;
+    font-family: 'Press Start 2P', monospace;
+    font-size: 8px;
+    color: var(--dim);
+    line-height: 2;
+  }
+
+  /* toast */
+  #toast {
+    position: fixed; bottom: 24px; right: 24px;
+    background: var(--panel);
+    border: 1.5px solid var(--accent);
+    color: var(--accent);
+    font-family: 'Press Start 2P', monospace;
+    font-size: 8px;
+    padding: 12px 18px;
+    opacity: 0;
+    transform: translateY(16px);
+    transition: all .3s;
+    pointer-events: none;
+    z-index: 999;
+    letter-spacing: 1px;
+  }
+  #toast.show { opacity: 1; transform: translateY(0); }
+
+  /* mobile */
+  @media (max-width: 600px) {
+    header { padding: 12px 16px; }
+    main { padding: 16px; }
+    nav button { font-size: 7px; padding: 7px 10px; }
+  }
+
+  /* ── MONKEY TRANSITION ── */
+  #monkey-overlay {
+    position: fixed; inset: 0;
+    z-index: 99999;
+    display: flex; align-items: center; justify-content: center;
+    pointer-events: none;
+    opacity: 0;
+    background: #000;
+  }
+  #monkey-overlay.active { pointer-events: all; }
+
+  #monkey-img {
+    width: min(90vw, 90vh);
+    height: min(90vw, 90vh);
+    object-fit: contain;
+    transform: scale(0.5) rotate(-15deg);
+    filter: drop-shadow(0 0 40px #ff4fd8) drop-shadow(0 0 80px #00ffe7);
+  }
+
+  #monkey-text {
+    position: absolute;
+    bottom: 12%;
+    left: 50%;
+    transform: translateX(-50%);
+    font-family: 'Press Start 2P', monospace;
+    font-size: clamp(12px, 3vw, 28px);
+    color: #ffe600;
+    text-shadow: 0 0 20px #ffe600, 0 0 50px #ff4fd8;
+    letter-spacing: 4px;
+    white-space: nowrap;
+    opacity: 0;
+  }
+
+  /* Keyframe sequences driven by JS Web Animations API — 
+     but we also define a CSS flash for the bg */
+  @keyframes monkey-bg-flash {
+    0%   { background: #000; }
+    15%  { background: #1a003a; }
+    30%  { background: #000; }
+    50%  { background: #003a1a; }
+    70%  { background: #000; }
+    85%  { background: #3a001a; }
+    100% { background: #000; }
+  }
+  #monkey-overlay.active {
+    animation: monkey-bg-flash 0.9s ease-in-out;
+  }
+</style>
+</head>
+<body>
+
+<header>
+  <div class="logo">SMP<br/><span>GAME SHED</span></div>
+  <nav>
+    <button class="active" id="btn-games" onclick="showSection('games')">🎮 GAMES</button>
+    <button class="music-btn" id="btn-music" onclick="showSection('music')">🎵 MUSIC</button>
+  </nav>
+</header>
+
+<main>
+
+  <!-- ── GAMES SECTION ── -->
+  <div class="section visible" id="games-section">
+    <h2>▶ GAME LOADER</h2>
+
+    <div class="url-row">
+      <input type="url" id="game-url-input" placeholder="Paste game web address (URL) here..." />
+      <input type="text" id="game-name-input" placeholder="Game name (optional)" style="max-width:200px"/>
+      <button onclick="loadGame()">LOAD GAME</button>
+    </div>
+
+    <div id="game-frame-wrap">
+      <div class="frame-placeholder" id="game-placeholder">
+        <div class="pixel-icon">🕹️</div>
+        <div>ENTER A GAME URL ABOVE<br/>AND HIT LOAD GAME</div>
+      </div>
+    </div>
+
+    <div class="game-list-title">SAVED GAMES</div>
+    <div id="game-list"><div class="empty-state">NO GAMES SAVED YET.<br/>LOAD ONE ABOVE!</div></div>
+  </div>
+
+  <!-- ── MUSIC SECTION ── -->
+  <div class="section" id="music-section">
+    <h2>♫ MUSIC PLAYER</h2>
+
+    <div class="url-row">
+      <input type="url" id="music-url-input" placeholder="Paste YouTube URL or direct audio file URL (.mp3, .ogg, .wav)..." />
+      <input type="text" id="music-name-input" placeholder="Track name (optional)" style="max-width:200px"/>
+      <button onclick="addTrack()">ADD TRACK</button>
+    </div>
+
+    <!-- YouTube embed panel -->
+    <div id="yt-panel" style="display:none; margin-bottom:20px;">
+      <div style="font-family:'Press Start 2P',monospace;font-size:8px;color:var(--accent2);letter-spacing:2px;margin-bottom:10px;">▶ YOUTUBE PLAYER</div>
+      <div style="position:relative;width:100%;aspect-ratio:16/9;background:#000;border:2px solid #1a1e2e;overflow:hidden;">
+        <iframe id="yt-frame" width="100%" height="100%" frameborder="0"
+          allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share"
+          allowfullscreen style="display:block;"></iframe>
+      </div>
+    </div>
+
+    <div class="music-layout">
+
+      <!-- Now Playing -->
+      <div class="now-playing">
+        <div class="np-label">NOW PLAYING</div>
+        <div class="np-title" id="np-title">— NO TRACK LOADED —</div>
+
+        <div class="visualizer" id="visualizer">
+          <div class="bar"></div><div class="bar"></div><div class="bar"></div>
+          <div class="bar"></div><div class="bar"></div><div class="bar"></div>
+          <div class="bar"></div><div class="bar"></div><div class="bar"></div>
+          <div class="bar"></div><div class="bar"></div><div class="bar"></div>
+          <div class="bar"></div><div class="bar"></div><div class="bar"></div>
+          <div class="bar"></div>
+        </div>
+
+        <div class="progress-row">
+          <div class="progress-bar-wrap" id="progress-bar" onclick="seek(event)">
+            <div id="progress-fill"></div>
+          </div>
+          <div class="time-row">
+            <span id="cur-time">0:00</span>
+            <span id="dur-time">0:00</span>
+          </div>
+        </div>
+
+        <div class="controls">
+          <button class="ctrl-btn" title="Previous" onclick="prevTrack()">⏮</button>
+          <button class="ctrl-btn play-pause" id="play-btn" title="Play/Pause" onclick="togglePlay()">▶</button>
+          <button class="ctrl-btn" title="Next" onclick="nextTrack()">⏭</button>
+          <button class="ctrl-btn" title="Shuffle" id="shuffle-btn" onclick="toggleShuffle()">⇄</button>
+          <button class="ctrl-btn" title="Loop" id="loop-btn" onclick="toggleLoop()">↺</button>
+        </div>
+
+        <div class="vol-row">
+          🔊
+          <input type="range" id="vol-slider" min="0" max="1" step="0.02" value="1" oninput="setVolume(this.value)"/>
+        </div>
+      </div>
+
+      <!-- Playlist -->
+      <div class="playlist-panel">
+        <div class="playlist-header">
+          PLAYLIST <span id="track-count">0 TRACKS</span>
+        </div>
+        <div id="playlist">
+          <div class="empty-state">ADD A TRACK URL ABOVE<br/>TO GET STARTED</div>
+        </div>
+      </div>
+
+    </div>
+
+  </div>
+
+</main>
+
+<div id="toast"></div>
+<audio id="audio-player" preload="metadata"></audio>
+
+<!-- MONKEY TRANSITION OVERLAY -->
+<div id="monkey-overlay">
+  <img id="monkey-img"
+    src="https://upload.wikimedia.org/wikipedia/commons/thumb/1/1c/Macaca_nigra_self-portrait_large.jpg/800px-Macaca_nigra_self-portrait_large.jpg"
+    alt="monkey"
+    onerror="this.style.display='none'; document.getElementById('monkey-emoji').style.display='block'"
+  />
+  <div id="monkey-emoji" style="display:none;font-size:min(60vw,60vh);line-height:1;">🐒</div>
+  <div id="monkey-text">OOH OOH AHH AHH!</div>
+</div>
+
+<script>
+// ── SECTION TOGGLE ────────────────────────────────
+let currentSection = 'games';
+
+function showSection(name) {
+  if (name === currentSection) return;
+  currentSection = name;
+  monkeyTransition(() => {
+    document.querySelectorAll('.section').forEach(s => s.classList.remove('visible'));
+    document.querySelectorAll('nav button').forEach(b => b.classList.remove('active'));
+    document.getElementById(name + '-section').classList.add('visible');
+    document.getElementById('btn-' + name).classList.add('active');
+  });
+}
+
+// ── MONKEY TRANSITION ─────────────────────────────
+function monkeyTransition(callback) {
+  const overlay = document.getElementById('monkey-overlay');
+  const img     = document.getElementById('monkey-img');
+  const txt     = document.getElementById('monkey-text');
+
+  // Reset
+  overlay.style.opacity = '0';
+  overlay.style.transition = 'none';
+  img.style.transform = 'scale(0.5) rotate(-15deg)';
+  img.style.opacity = '0';
+  img.style.transition = 'none';
+  txt.style.opacity = '0';
+  txt.style.transition = 'none';
+  overlay.classList.remove('active');
+
+  // Tiny delay so reset paints
+  requestAnimationFrame(() => requestAnimationFrame(() => {
+
+    // 1. Fade overlay in fast
+    overlay.style.transition = 'opacity 0.08s ease';
+    overlay.style.opacity = '1';
+    overlay.classList.add('active');
+
+    // 2. SLAM monkey in with bounce
+    setTimeout(() => {
+      img.style.transition = 'transform 0.18s cubic-bezier(0.17,0.89,0.32,1.5), opacity 0.1s ease';
+      img.style.opacity = '1';
+      img.style.transform = 'scale(1.1) rotate(8deg)';
+    }, 60);
+
+    // 3. Wiggle
+    setTimeout(() => {
+      img.style.transition = 'transform 0.12s ease';
+      img.style.transform = 'scale(1.05) rotate(-6deg)';
+    }, 240);
+    setTimeout(() => {
+      img.style.transform = 'scale(1.08) rotate(4deg)';
+    }, 360);
+    setTimeout(() => {
+      img.style.transform = 'scale(1.0) rotate(0deg)';
+    }, 480);
+
+    // 4. Flash text
+    setTimeout(() => {
+      txt.style.transition = 'opacity 0.1s ease';
+      txt.style.opacity = '1';
+    }, 300);
+
+    // 5. Screen-color flashes (rapid bg changes)
+    const flashColors = ['#1a003a','#003a00','#3a1a00','#003a3a','#1a1a00'];
+    flashColors.forEach((col, i) => {
+      setTimeout(() => { overlay.style.backgroundColor = col; }, 100 + i * 80);
+      setTimeout(() => { overlay.style.backgroundColor = '#000'; }, 140 + i * 80);
+    });
+
+    // 6. Run the actual section switch at the peak moment
+    setTimeout(callback, 500);
+
+    // 7. Slam monkey OUT
+    setTimeout(() => {
+      img.style.transition = 'transform 0.15s cubic-bezier(0.55,0,1,0.45), opacity 0.15s ease';
+      img.style.transform = 'scale(2) rotate(20deg)';
+      img.style.opacity = '0';
+      txt.style.opacity = '0';
+    }, 680);
+
+    // 8. Fade overlay out
+    setTimeout(() => {
+      overlay.style.transition = 'opacity 0.15s ease';
+      overlay.style.opacity = '0';
+    }, 800);
+
+    // 9. Cleanup
+    setTimeout(() => {
+      overlay.classList.remove('active');
+      overlay.style.backgroundColor = '';
+    }, 960);
+
+  }));
+}
+
+// ── TOAST ─────────────────────────────────────────
+function toast(msg, isError) {
+  const t = document.getElementById('toast');
+  t.textContent = msg;
+  t.style.borderColor = isError ? '#ff4444' : 'var(--accent)';
+  t.style.color = isError ? '#ff4444' : 'var(--accent)';
+  t.classList.add('show');
+  setTimeout(() => t.classList.remove('show'), 2400);
+}
+
+// ── GAMES ─────────────────────────────────────────
+let games = JSON.parse(localStorage.getItem('smp_games') || '[]');
+
+function saveGames() { localStorage.setItem('smp_games', JSON.stringify(games)); }
+
+function renderGameList() {
+  const el = document.getElementById('game-list');
+  if (!games.length) {
+    el.innerHTML = '<div class="empty-state">NO GAMES SAVED YET.<br/>LOAD ONE ABOVE!</div>';
+    return;
+  }
+  el.innerHTML = games.map((g, i) => `
+    <div class="game-card" onclick="playGame(${i})">
+      <button class="gc-del" onclick="event.stopPropagation();deleteGame(${i})" title="Remove">✕</button>
+      <div class="gc-title">${escHtml(g.name)}</div>
+      <div class="gc-url">${escHtml(g.url)}</div>
+    </div>
+  `).join('');
+}
+
+function loadGame() {
+  const urlIn = document.getElementById('game-url-input');
+  const nameIn = document.getElementById('game-name-input');
+  let url = urlIn.value.trim();
+  if (!url) { toast('PASTE A URL FIRST!', true); return; }
+  if (!/^https?:\/\//i.test(url)) url = 'https://' + url;
+
+  const name = nameIn.value.trim() || domainName(url);
+  const wrap = document.getElementById('game-frame-wrap');
+  document.getElementById('game-placeholder').style.display = 'none';
+
+  // Remove old iframe
+  const old = wrap.querySelector('iframe');
+  if (old) old.remove();
+
+  const frame = document.createElement('iframe');
+  frame.src = url;
+  frame.allowFullscreen = true;
+  frame.allow = 'fullscreen; gamepad';
+  wrap.appendChild(frame);
+
+  // Save if not duplicate
+  if (!games.find(g => g.url === url)) {
+    games.unshift({ name, url });
+    saveGames();
+    renderGameList();
+    toast('GAME SAVED!');
+  } else {
+    toast('GAME LOADED!');
+  }
+  urlIn.value = '';
+  nameIn.value = '';
+}
+
+function playGame(i) {
+  document.getElementById('game-url-input').value = games[i].url;
+  document.getElementById('game-name-input').value = games[i].name;
+  loadGame();
+}
+
+function deleteGame(i) {
+  games.splice(i, 1);
+  saveGames();
+  renderGameList();
+  toast('REMOVED');
+}
+
+// Enter key on game input
+document.getElementById('game-url-input').addEventListener('keydown', e => { if (e.key === 'Enter') loadGame(); });
+
+// ── MUSIC ─────────────────────────────────────────
+let tracks = JSON.parse(localStorage.getItem('smp_tracks') || '[]');
+let currentTrack = -1;
+let shuffle = false;
+let loop = false;
+const audio = document.getElementById('audio-player');
+
+function saveTracks() { localStorage.setItem('smp_tracks', JSON.stringify(tracks)); }
+
+// Extract YouTube video ID from any youtube.com or youtu.be URL
+function getYouTubeId(url) {
+  try {
+    const u = new URL(url);
+    if (u.hostname.includes('youtu.be')) return u.pathname.slice(1).split('?')[0];
+    if (u.hostname.includes('youtube.com')) {
+      // /watch?v=ID, /shorts/ID, /embed/ID, /live/ID, music.youtube.com
+      const v = u.searchParams.get('v');
+      if (v) return v;
+      const parts = u.pathname.split('/').filter(Boolean);
+      if (['shorts','embed','live','v'].includes(parts[0])) return parts[1];
+    }
+  } catch {}
+  return null;
+}
+
+function addTrack() {
+  const urlIn = document.getElementById('music-url-input');
+  const nameIn = document.getElementById('music-name-input');
+  let url = urlIn.value.trim();
+  if (!url) { toast('PASTE A MUSIC URL FIRST!', true); return; }
+  if (!/^https?:\/\//i.test(url)) url = 'https://' + url;
+
+  const ytId = getYouTubeId(url);
+  const name = nameIn.value.trim() || (ytId ? 'YouTube: ' + ytId : domainName(url));
+  if (tracks.find(t => t.url === url)) { toast('ALREADY IN PLAYLIST!', true); return; }
+
+  tracks.push({ name, url, ytId: ytId || null });
+  saveTracks();
+  renderPlaylist();
+  toast('TRACK ADDED!');
+  urlIn.value = '';
+  nameIn.value = '';
+
+  if (tracks.length === 1) playTrackAt(0);
+}
+
+function renderPlaylist() {
+  const el = document.getElementById('playlist');
+  document.getElementById('track-count').textContent = tracks.length + ' TRACK' + (tracks.length !== 1 ? 'S' : '');
+  if (!tracks.length) {
+    el.innerHTML = '<div class="empty-state">ADD A TRACK URL ABOVE<br/>TO GET STARTED</div>';
+    return;
+  }
+  el.innerHTML = tracks.map((t, i) => `
+    <div class="track-item${i === currentTrack ? ' active' : ''}" onclick="playTrackAt(${i})">
+      <div class="track-num">${i === currentTrack ? '♫' : (i + 1)}</div>
+      <div class="track-name">${escHtml(t.name)}</div>
+      <button class="track-del" onclick="event.stopPropagation();deleteTrack(${i})" title="Remove">✕</button>
+    </div>
+  `).join('');
+}
+
+function playTrackAt(i) {
+  if (i < 0 || i >= tracks.length) return;
+  currentTrack = i;
+  const t = tracks[i];
+  document.getElementById('np-title').textContent = t.name;
+
+  const ytPanel = document.getElementById('yt-panel');
+  const ytFrame = document.getElementById('yt-frame');
+  const nowPlaying = document.querySelector('.now-playing');
+
+  // Re-detect ytId if missing (old saved tracks won't have it)
+  const ytId = t.ytId || getYouTubeId(t.url);
+
+  if (ytId) {
+    // Stop regular audio
+    audio.pause(); audio.src = '';
+    document.getElementById('visualizer').classList.remove('playing');
+    document.getElementById('play-btn').textContent = '▶';
+    // Show YouTube embed with autoplay
+    ytFrame.src = `https://www.youtube.com/embed/${ytId}?autoplay=1&rel=0`;
+    ytPanel.style.display = 'block';
+    nowPlaying.style.opacity = '0.5';
+  } else {
+    // Hide YouTube, use audio element
+    ytFrame.src = '';
+    ytPanel.style.display = 'none';
+    nowPlaying.style.opacity = '1';
+    audio.src = t.url;
+    audio.volume = document.getElementById('vol-slider').value;
+    audio.play().catch(() => toast('COULD NOT PLAY — CHECK URL', true));
+  }
+
+  renderPlaylist();
+}
+
+function togglePlay() {
+  if (!tracks.length) { toast('ADD A TRACK FIRST!', true); return; }
+  const t = tracks[currentTrack];
+  const ytId = t && (t.ytId || getYouTubeId(t.url));
+  if (ytId) return; // YouTube has its own controls in the embed
+  if (audio.paused) {
+    if (!audio.src && currentTrack >= 0) playTrackAt(currentTrack);
+    else audio.play();
+  } else {
+    audio.pause();
+  }
+}
+
+function prevTrack() {
+  if (!tracks.length) return;
+  playTrackAt(shuffle ? randTrack() : (currentTrack - 1 + tracks.length) % tracks.length);
+}
+
+function nextTrack() {
+  if (!tracks.length) return;
+  playTrackAt(shuffle ? randTrack() : (currentTrack + 1) % tracks.length);
+}
+
+function randTrack() {
+  if (tracks.length <= 1) return 0;
+  let n; do { n = Math.floor(Math.random() * tracks.length); } while (n === currentTrack);
+  return n;
+}
+
+function toggleShuffle() {
+  shuffle = !shuffle;
+  const btn = document.getElementById('shuffle-btn');
+  btn.style.borderColor = shuffle ? 'var(--accent2)' : '';
+  btn.style.color = shuffle ? 'var(--accent2)' : '';
+}
+
+function toggleLoop() {
+  loop = !loop;
+  audio.loop = loop;
+  const btn = document.getElementById('loop-btn');
+  btn.style.borderColor = loop ? 'var(--accent2)' : '';
+  btn.style.color = loop ? 'var(--accent2)' : '';
+}
+
+function setVolume(v) { audio.volume = v; }
+
+function seek(e) {
+  if (!audio.duration) return;
+  const rect = document.getElementById('progress-bar').getBoundingClientRect();
+  const pct = (e.clientX - rect.left) / rect.width;
+  audio.currentTime = pct * audio.duration;
+}
+
+function deleteTrack(i) {
+  const wasPlaying = i === currentTrack;
+  tracks.splice(i, 1);
+  saveTracks();
+  if (wasPlaying) {
+    audio.pause(); audio.src = '';
+    document.getElementById('np-title').textContent = '— NO TRACK LOADED —';
+    document.getElementById('progress-fill').style.width = '0%';
+    currentTrack = -1;
+  } else if (i < currentTrack) {
+    currentTrack--;
+  }
+  renderPlaylist();
+  toast('REMOVED');
+}
+
+// Audio events
+audio.addEventListener('timeupdate', () => {
+  if (!audio.duration) return;
+  const pct = (audio.currentTime / audio.duration) * 100;
+  document.getElementById('progress-fill').style.width = pct + '%';
+  document.getElementById('cur-time').textContent = fmt(audio.currentTime);
+  document.getElementById('dur-time').textContent = fmt(audio.duration);
+});
+
+audio.addEventListener('ended', () => {
+  if (!loop) nextTrack();
+});
+
+audio.addEventListener('play', () => {
+  document.getElementById('play-btn').textContent = '⏸';
+  document.getElementById('visualizer').classList.add('playing');
+});
+
+audio.addEventListener('pause', () => {
+  document.getElementById('play-btn').textContent = '▶';
+  document.getElementById('visualizer').classList.remove('playing');
+});
+
+// Enter key on music inputs
+document.getElementById('music-url-input').addEventListener('keydown', e => { if (e.key === 'Enter') addTrack(); });
+
+// ── UTILS ─────────────────────────────────────────
+function fmt(s) {
+  const m = Math.floor(s / 60), sec = Math.floor(s % 60);
+  return m + ':' + (sec < 10 ? '0' : '') + sec;
+}
+function domainName(url) {
+  try { return new URL(url).hostname.replace('www.', ''); } catch { return url; }
+}
+function escHtml(s) {
+  return s.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
+}
+
+// ── INIT ──────────────────────────────────────────
+renderGameList();
+renderPlaylist();
+</script>
+</body>
+</html>
